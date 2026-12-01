@@ -2091,82 +2091,67 @@ function renderMap(){
         return '<path d="'+d+'" fill="'+fill+'" fill-opacity="0.72" stroke="#334155" stroke-width="0.7" stroke-linejoin="round" stroke-linecap="round" shape-rendering="geometricPrecision"><title>'+title+'</title></path>';
       }).join('');
 
-      // Sub-city boundaries: dissolve internal woreda edges so sub-city outlines are clearly visible.
+      // Sub-city boundaries only: draw edges that separate different sub-cities or the outer map boundary.
       function subcityBoundaryPaths(feats) {
         const edgeKey = (a,b) => a < b ? a + '|' + b : b + '|' + a;
-        const ptKey = xy => xy[0].toFixed(2) + ',' + xy[1].toFixed(2);
-        const groups = {};
+        const ptKey = xy => (Math.round(xy[0] * 10) / 10).toFixed(1) + ',' + (Math.round(xy[1] * 10) / 10).toFixed(1);
+        const edges = new Map();
+        const pts = new Map();
         feats.forEach(x => {
-          const k = x.subCanon || canonSub(x.sub) || String(x.sub || 'Unknown');
-          (groups[k] = groups[k] || []).push(x);
+          const sub = x.subCanon || canonSub(x.sub) || String(x.sub || 'Unknown');
+          ringsOf(x.f).forEach(poly => (poly || []).forEach(ring => {
+            const pr = (ring || []).map(P).filter(Boolean);
+            if (pr.length < 2) return;
+            for (let i = 0; i < pr.length - 1; i++) {
+              const a = ptKey(pr[i]), b = ptKey(pr[i + 1]);
+              if (a === b) continue;
+              if (!pts.has(a)) pts.set(a, pr[i]);
+              if (!pts.has(b)) pts.set(b, pr[i + 1]);
+              const ek = edgeKey(a, b);
+              let e = edges.get(ek);
+              if (!e) { e = { a, b, subs: new Set() }; edges.set(ek, e); }
+              e.subs.add(sub);
+            }
+          }));
         });
-        function dissolve(list) {
-          const edges = new Map();
-          const pts = new Map();
-          list.forEach(x => {
-            ringsOf(x.f).forEach(poly => (poly || []).forEach(ring => {
-              const pr = (ring || []).map(P).filter(Boolean);
-              if (pr.length < 2) return;
-              for (let i = 0; i < pr.length - 1; i++) {
-                const a = ptKey(pr[i]), b = ptKey(pr[i + 1]);
-                if (a === b) continue;
-                if (!pts.has(a)) pts.set(a, pr[i]);
-                if (!pts.has(b)) pts.set(b, pr[i + 1]);
-                const ek = edgeKey(a, b);
-                const e = edges.get(ek);
-                if (e) e.count += 1;
-                else edges.set(ek, { a, b, count: 1 });
-              }
-            }));
-          });
-          const adj = new Map();
-          edges.forEach(e => {
-            if (e.count !== 1) return; // shared inside sub-city
-            if (!adj.has(e.a)) adj.set(e.a, []);
-            if (!adj.has(e.b)) adj.set(e.b, []);
-            adj.get(e.a).push(e.b);
-            adj.get(e.b).push(e.a);
-          });
-          const visited = new Set();
-          const segs = [];
-          function next(from, cur) {
-            const nbs = adj.get(cur) || [];
-            for (const n of nbs) {
-              const ek = edgeKey(cur, n);
-              if (ek !== from && !visited.has(ek)) return n;
-            }
-            for (const n of nbs) {
-              const ek = edgeKey(cur, n);
-              if (!visited.has(ek)) return n;
-            }
-            return null;
-          }
-          adj.forEach((nbs, start) => {
-            nbs.forEach(n0 => {
-              const startEk = edgeKey(start, n0);
-              if (visited.has(startEk)) return;
-              const chain = [start, n0];
-              visited.add(startEk);
-              let prev = start, cur = n0, guard = 0;
-              while (guard++ < 20000) {
-                const nx = next(edgeKey(prev, cur), cur);
-                if (nx == null) break;
-                const ek = edgeKey(cur, nx);
-                if (visited.has(ek)) break;
-                chain.push(nx);
-                visited.add(ek);
-                prev = cur; cur = nx;
-                if (cur === start) break;
-              }
-              if (chain.length > 1) segs.push(chain);
-            });
-          });
-          return segs.map(chain => 'M' + chain.map(k => { const p = pts.get(k); return p ? (p[0].toFixed(2) + ',' + p[1].toFixed(2)) : ''; }).filter(Boolean).join('L') + (chain[0] === chain[chain.length - 1] ? 'Z' : '')).join('');
+        const adj = new Map();
+        edges.forEach(e => {
+          if (e.subs.size < 2) return; // keep only boundaries between different sub-cities
+          if (!adj.has(e.a)) adj.set(e.a, []);
+          if (!adj.has(e.b)) adj.set(e.b, []);
+          adj.get(e.a).push(e.b);
+          adj.get(e.b).push(e.a);
+        });
+        const visited = new Set();
+        const segs = [];
+        function next(from, cur) {
+          const nbs = adj.get(cur) || [];
+          for (const n of nbs) { const ek = edgeKey(cur, n); if (ek !== from && !visited.has(ek)) return n; }
+          for (const n of nbs) { const ek = edgeKey(cur, n); if (!visited.has(ek)) return n; }
+          return null;
         }
-        return Object.keys(groups).map(k => {
-          const d = dissolve(groups[k]);
-          return d ? '<path d="' + d + '" fill="none" stroke="#0B1F3A" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" pointer-events="none" shape-rendering="geometricPrecision"></path>' : '';
-        }).join('');
+        adj.forEach((nbs, start) => {
+          nbs.forEach(n0 => {
+            const startEk = edgeKey(start, n0);
+            if (visited.has(startEk)) return;
+            const chain = [start, n0];
+            visited.add(startEk);
+            let prev = start, cur = n0, guard = 0;
+            while (guard++ < 20000) {
+              const nx = next(edgeKey(prev, cur), cur);
+              if (nx == null) break;
+              const ek = edgeKey(cur, nx);
+              if (visited.has(ek)) break;
+              chain.push(nx);
+              visited.add(ek);
+              prev = cur; cur = nx;
+              if (cur === start) break;
+            }
+            if (chain.length > 1) segs.push(chain);
+          });
+        });
+        const d = segs.map(chain => 'M' + chain.map(k => { const p = pts.get(k); return p ? (p[0].toFixed(2) + ',' + p[1].toFixed(2)) : ''; }).filter(Boolean).join('L') + (chain[0] === chain[chain.length - 1] ? 'Z' : '')).join('');
+        return d ? '<path d="' + d + '" fill="none" stroke="#0B1F3A" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" pointer-events="none" shape-rendering="geometricPrecision"></path>' : '';
       }
       const subcityBorders = subcityBoundaryPaths(selected);
 
@@ -2345,18 +2330,24 @@ function renderMap(){
         try {
           const clone = svgEl.cloneNode(true);
           // Export the full rendered content, not just the nominal viewBox, so labels/markers are never clipped.
-          const g = svgEl.getElementById ? svgEl.getElementById('mapG') : svgEl.querySelector('#mapG');
           let ex = { x: vb.x, y: vb.y, w: vb.w, h: vb.h };
           try {
-            const bb = (g || svgEl).getBBox();
-            const pad = 24;
+            const holder = document.createElement('div');
+            holder.style.cssText = 'position:fixed;left:-99999px;top:0;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0';
+            holder.appendChild(clone);
+            document.body.appendChild(holder);
+            const g = clone.querySelector('#mapG') || clone;
+            const bb = g.getBBox();
+            document.body.removeChild(holder);
+            const pad = 28;
             ex = { x: bb.x - pad, y: bb.y - pad, w: bb.width + pad * 2, h: bb.height + pad * 2 };
           } catch (e) {}
+          clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
           clone.setAttribute('viewBox', ex.x + ' ' + ex.y + ' ' + ex.w + ' ' + ex.h);
-          clone.setAttribute('width', ex.w);
-          clone.setAttribute('height', ex.h);
-          clone.style.width = ex.w + 'px';
-          clone.style.height = ex.h + 'px';
+          clone.setAttribute('width', Math.ceil(ex.w));
+          clone.setAttribute('height', Math.ceil(ex.h));
+          clone.style.width = Math.ceil(ex.w) + 'px';
+          clone.style.height = Math.ceil(ex.h) + 'px';
           clone.style.overflow = 'visible';
           const bg = clone.querySelector('rect');
           if (bg) { bg.setAttribute('x', ex.x); bg.setAttribute('y', ex.y); bg.setAttribute('width', ex.w); bg.setAttribute('height', ex.h); }
