@@ -2327,7 +2327,7 @@ function renderMap(){
       if (dl) dl.onclick = function(){
         try {
           const clone = svgEl.cloneNode(true);
-          // Export the full rendered content, not just the nominal viewBox, so labels/markers are never clipped.
+          // Export the full map canvas/content without clipping.
           let ex = { x: vb.x, y: vb.y, w: vb.w, h: vb.h };
           try {
             const holder = document.createElement('div');
@@ -2337,8 +2337,12 @@ function renderMap(){
             const g = clone.querySelector('#mapG') || clone;
             const bb = g.getBBox();
             document.body.removeChild(holder);
-            const pad = 28;
-            ex = { x: bb.x - pad, y: bb.y - pad, w: bb.width + pad * 2, h: bb.height + pad * 2 };
+            const pad = 32;
+            const bx = Math.min(vb.x, bb.x - pad);
+            const by = Math.min(vb.y, bb.y - pad);
+            const br = Math.max(vb.x + vb.w, bb.x + bb.width + pad);
+            const bbm = Math.max(vb.y + vb.h, bb.y + bb.height + pad);
+            ex = { x: bx, y: by, w: br - bx, h: bbm - by };
           } catch (e) {}
           clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
           clone.setAttribute('viewBox', ex.x + ' ' + ex.y + ' ' + ex.w + ' ' + ex.h);
