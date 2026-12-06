@@ -1785,7 +1785,7 @@ function loadGeoJsonData(){
   if (MAP_GEOJSON) return Promise.resolve(MAP_GEOJSON);
   if (MAP_PROMISE) return MAP_PROMISE;
   const urls = [
-    'assets/campaign-map.geojson?v=20261206-clean'
+    'assets/campaign-map.geojson?v=20261206-clean2'
   ];
   MAP_PROMISE = (async function(){
     for (const url of urls){
@@ -1837,6 +1837,8 @@ function renderMap(){
       }
       const features = gj.type === 'FeatureCollection' ? (gj.features || []) : gj.type === 'Feature' ? [gj] : [];
       if (!features.length) { wrap.innerHTML = '<div class="empty">No features found in GeoJSON.</div>'; return; }
+      // Yield once so the loading placeholder paints before heavy SVG work.
+      await new Promise(function(resolve){ setTimeout(resolve, 0); });
 
       // ---- normalization / canonical sub-city matching ----
       const normName = s => String(s==null?'':s).toLowerCase().replace(/\s+/g,' ').trim();
@@ -2183,7 +2185,7 @@ function renderMap(){
         const n = Math.max(0, Math.round(Number(x.place || 0)));
         if (!n) return '';
         const bb = bboxOfFeature(x.f); if (!bb) return '';
-        const maxDots = 1200; // performance cap
+        const maxDots = 500; // performance cap for faster rendering
         const drawN = Math.min(n, maxDots);
         const scale = n > maxDots ? Math.ceil(n / maxDots) : 1;
         const area = Math.max(1, (bb.maxX-bb.minX)*(bb.maxY-bb.minY));
