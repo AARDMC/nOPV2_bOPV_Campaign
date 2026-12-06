@@ -1785,9 +1785,7 @@ function loadGeoJsonData(){
   if (MAP_GEOJSON) return Promise.resolve(MAP_GEOJSON);
   if (MAP_PROMISE) return MAP_PROMISE;
   const urls = [
-    'assets/campaign-map.geojson?v=20261206-clean',
-    'assets/addis-ababa.geojson?v=20261206-clean',
-    'https://drive.google.com/uc?export=download&id=1w5rHRDxx6OLDwZa9dUo3B5eOECJlBkuw'
+    'assets/campaign-map.geojson?v=20261206-clean'
   ];
   MAP_PROMISE = (async function(){
     for (const url of urls){
