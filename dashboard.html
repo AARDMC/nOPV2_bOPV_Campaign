@@ -2060,11 +2060,11 @@ function renderMap(){
       const vals = selected.map(x => x.place).filter(v => v != null && !isNaN(v));
       const maxV = vals.length ? Math.max.apply(null, vals) : 0;
 
-      // categories by Total Vaccinated by Place amount
+      // categories by Total Vaccinated by Place amount (lowest=red, highest=green)
       function buildCats(maxVal){
         if (maxVal <= 0) return [{label:'No data', min:0, max:0, color:'#d7e3f4', nodata:true}];
         const steps = [0, 0.2, 0.4, 0.6, 0.8, 1];
-        const colors = ['#fee5d9','#fcbba1','#fc9272','#fb6a4a','#de2d26','#a50f15'];
+        const colors = ['#d73027','#fc8d59','#fee08b','#91cf60','#1a9850'];
         const cats = [];
         for (let i=1;i<steps.length;i++){
           const min = i===1 ? 0 : Math.floor(maxVal*steps[i-1]) + 1;
@@ -3448,7 +3448,7 @@ async function _presenterBuildMapSvg(){
     selected.forEach(x => { x.vacc = findVaccinated(x); });
     const vals = selected.map(x => x.vacc).filter(v => v != null && !isNaN(v));
     const maxV = vals.length ? Math.max.apply(null, vals) : 0;
-    function colorFor(v){ if (v == null || isNaN(v) || maxV<=0) return '#d7e3f4'; const r=v/maxV; if(r<=0.2) return '#fee5d9'; if(r<=0.4) return '#fcbba1'; if(r<=0.6) return '#fc9272'; if(r<=0.8) return '#fb6a4a'; return '#a50f15'; }
+    function colorFor(v){ if (v == null || isNaN(v) || maxV<=0) return '#d7e3f4'; const r=v/maxV; if(r<=0.2) return '#d73027'; if(r<=0.4) return '#fc8d59'; if(r<=0.6) return '#fee08b'; if(r<=0.8) return '#91cf60'; return '#1a9850'; }
     const escS = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const paths = selected.map(x => '<path d="'+pathOf(x.f,P)+'" fill="'+colorFor(x.vacc)+'" fill-opacity="0.85" stroke="#0F2552" stroke-width="0.9"><title>'+escS((x.label||x.short)+(x.vacc!=null?' — Vaccinated: '+fmt(x.vacc):''))+'</title></path>').join('');
     const labels = selected.map(x => { const c = centroidOf(x.f,P); if(!c) return ''; const fs = selected.length > 40 ? 7 : selected.length > 15 ? 8 : 9; const txt = escS(String(x.short || x.label)); const w = Math.max(18, txt.length*fs*0.62); return '<g><rect x="'+(c[0]-w/2)+'" y="'+(c[1]-fs*0.85)+'" width="'+w+'" height="'+(fs*1.55)+'" rx="4" ry="4" fill="#fff" fill-opacity="0.94" stroke="#0F2552" stroke-width="0.6"></rect><text x="'+c[0].toFixed(1)+'" y="'+(c[1]+fs*0.35).toFixed(1)+'" text-anchor="middle" font-size="'+fs+'" font-weight="700" fill="#0F2552" font-family="Arial,sans-serif">'+txt+'</text></g>'; }).join('');
