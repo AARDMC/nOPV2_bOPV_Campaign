@@ -201,6 +201,7 @@
       (isAll ? '' : '  •  ' + scope), liveOrg]);
     T(1, 7, [liveMotto || liveOrg]);
     T(1, 8, [(firstDay && firstDay.label ? firstDay.label : dayLabel) + ' launch']);
+    T('chrome', 'footer', [dayLabel + (dateStr ? ', ' + dateStr : '') + (isAll ? '' : '  •  ' + scope)]);
 
     /* Slide 2 — executive summary */
     var teamPlan = C.units.reduce(function (s, u) { return s + (Number(u.teams) || 0); }, 0) ||
@@ -840,11 +841,71 @@
   }
 
   /* ------------------------- slide rendering ------------------------- */
+  function svgPathD(cmds) {
+    return (cmds || []).map(function (c) {
+      if (c[0] === 'C') return 'C ' + c[1].join(' ') + ' ' + c[2].join(' ') + ' ' + c[3].join(' ');
+      return c[0] + (c.length > 1 ? ' ' + c.slice(1).join(' ') : '');
+    }).join(' ');
+  }
+
+  function renderChrome(slide, B) {
+    var chrome = deck && deck.chrome;
+    if (!chrome || (chrome.slides || []).indexOf(slide.index) < 0) return null;
+    var frag = document.createDocumentFragment();
+    (chrome.shapes || []).forEach(function (sh, i) {
+      var node = place(sh);
+      node.classList.add('ppt-chrome');
+      var grad = sh.gradient || {};
+      var stops = grad.stops || [];
+      var vertical = (grad.angle === 90);
+      var svgNS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + sh.box.w + ' ' + sh.box.h);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.style.width = '100%';
+      svg.style.height = '100%';
+      svg.style.display = 'block';
+      var defs = document.createElementNS(svgNS, 'defs');
+      var lg = document.createElementNS(svgNS, 'linearGradient');
+      var gid = 'pptChromeGrad' + slide.index + '_' + i;
+      lg.setAttribute('id', gid);
+      lg.setAttribute('x1', vertical ? '0%' : '0%');
+      lg.setAttribute('y1', '0%');
+      lg.setAttribute('x2', vertical ? '0%' : '100%');
+      lg.setAttribute('y2', vertical ? '100%' : '0%');
+      stops.forEach(function (st) {
+        var stop = document.createElementNS(svgNS, 'stop');
+        stop.setAttribute('offset', st[0] + '%');
+        stop.setAttribute('stop-color', st[1]);
+        lg.appendChild(stop);
+      });
+      defs.appendChild(lg);
+      svg.appendChild(defs);
+      var path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', svgPathD(sh.path));
+      path.setAttribute('fill', stops.length ? 'url(#' + gid + ')' : '#12908F');
+      svg.appendChild(path);
+      node.appendChild(svg);
+      frag.appendChild(node);
+    });
+    if (chrome.footer) {
+      var f = chrome.footer;
+      var fNode = place(f);
+      fNode.classList.add('ppt-chrome');
+      fNode.appendChild(renderText(f, B.text['chrome:footer']));
+      frag.appendChild(fNode);
+    }
+    return frag;
+  }
+
   function renderSlide(slide, B) {
     var root = document.createElement('div');
     root.className = 'ppt-slide ppt-enter';
     root.setAttribute('data-slide', slide.index);
     root.style.background = colorVal(slide.background, '#FFFFFF') || '#FFFFFF';
+
+    var chromeFrag = renderChrome(slide, B);
+    if (chromeFrag) root.appendChild(chromeFrag);
 
     slide.elements.forEach(function (el) {
       var node = place(el);
