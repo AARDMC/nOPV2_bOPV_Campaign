@@ -1219,3 +1219,44 @@
     }
   }, { passive: true });
 })();
+
+/* Automatic mode: advances slides, loops, and re-reads the Google Sheet. */
+(function () {
+  'use strict';
+  var SLIDE_SECONDS = 12, DATA_SECONDS = 60;
+  var slideTimer = null, dataTimer = null, btn = null;
+  var open = window.openPresenter, close = window.closePresenter;
+
+  function advance() {
+    var m = (document.getElementById('slideCount').textContent || '').match(/(\d+)\D+(\d+)/);
+    if (m && m[1] === m[2]) open(); else window.nextPresenter();
+  }
+  function play(on) {
+    clearInterval(slideTimer);
+    slideTimer = on ? setInterval(advance, SLIDE_SECONDS * 1000) : null;
+    if (btn) btn.textContent = on ? '❚❚ Pause' : '▶ Auto play';
+  }
+  function refresh() {
+    if (typeof load === 'function') load(false);
+  }
+  window.openPresenter = function () {
+    if (!btn) {
+      var exit = document.getElementById('exitSlide');
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = exit.className;
+      btn.onclick = function () { play(!slideTimer); };
+      exit.parentNode.insertBefore(btn, exit);
+    }
+    open();
+    refresh();
+    clearInterval(dataTimer);
+    dataTimer = setInterval(refresh, DATA_SECONDS * 1000);
+    play(true);
+  };
+  window.closePresenter = function () {
+    play(false);
+    clearInterval(dataTimer);
+    close();
+  };
+})();
