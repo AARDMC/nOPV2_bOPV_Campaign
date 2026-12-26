@@ -82,8 +82,9 @@
       var totalDays = Math.max(1, campDays || (M.last + 1) || 1);
       var lossN = (cum.brk || 0) + (cum.retB || 0) + (cum.lost || 0);
       var lossB = (cum.bbrk || 0) + (cum.bretB || 0) + (cum.blost || 0);
-      var groupOf = function (r) { return r.u.zone || 'Unknown'; };
-      var zoneTot = rollup(rows, groupOf);
+      var scopedZone = (typeof S !== 'undefined' && S.zone !== 'all');
+      var groupOf = function (r) { return scopedZone ? (r.u.woreda || 'Unknown') : (r.u.zone || 'Unknown'); };
+      var zoneTot = grps && grps.length ? grps : rollup(rows, groupOf);
       var zoneMap = {};
       zoneTot.forEach(function (g) { zoneMap[g.key] = g; });
       var zoneTeams = {};
@@ -103,13 +104,20 @@
         var m = String(w || '').match(/(?:woreda|wereda|wor)[\s_\-\.]*0*(\d+)/i) || String(w || '').match(/\b0*(\d+)\b/);
         return m ? 'W' + String(parseInt(m[1], 10)) : String(w || '');
       };
-      var rowLabel = function (r) { return shortZone(r.u.zone) + ' ' + wNum(r.u.woreda); };
-      var zoneWoreda = function (r) { return (r.u.zone || '') + ' ' + wNum(r.u.woreda); };
-      var unvax = unvaccinatedFromRemarks();
+      var rowLabel = function (r) {
+        return scopedZone ? (r.u.woreda || wNum(r.u.woreda)) : (shortZone(r.u.zone) + ' ' + wNum(r.u.woreda));
+      };
+      var zoneWoreda = function (r) {
+        return scopedZone ? (r.u.woreda || wNum(r.u.woreda)) : ((r.u.zone || '') + ' ' + wNum(r.u.woreda));
+      };
+      var groupLabel = scopedZone ? 'woredas' : 'sub-cities';
+      var groupLabelOne = scopedZone ? 'Woreda' : 'Sub-city';
+      var unvax = unvaccinatedFromRemarks(groupOf);
       var aefiLocs = aefiFromRemarks();
       return {
         units: units, recs: recs, tgt: tgt, cum: cum, cur: cur, rows: rows, dt: dt,
-        groups: grps, zoneTot: zoneTot, zoneMap: zoneMap, zoneTeams: zoneTeams,
+        groups: zoneTot, zoneTot: zoneTot, zoneMap: zoneMap, zoneTeams: zoneTeams,
+        groupLabel: groupLabel, groupLabelOne: groupLabelOne, scopedZone: scopedZone,
         items: items, selDays: selDays, totalDays: totalDays,
         daysLeft: Math.max(1, totalDays - selDays.length),
         lossN: lossN, lossB: lossB,
@@ -124,11 +132,12 @@
 
   /* Remarks are already loaded by the dashboard; extract only figures that
    * are not present as numeric columns in M. */
-  function unvaccinatedFromRemarks() {
+  function unvaccinatedFromRemarks(keyFn) {
     var total = 0, byZone = {}, all = [];
     var remarks = (M && M.remarks) || [];
+    var inScope = new Set(scopeUnits().map(function (u) { return u.sn; }));
     remarks.forEach(function (rm) {
-      if (!Array.isArray(rm) || rm.length < 3) return;
+      if (!Array.isArray(rm) || rm.length < 3 || !inScope.has(rm[1])) return;
       var txt = String(rm[2] || '');
       if (!/unvaccinated|not\s+vaccinated|missed/i.test(txt)) return;
       var m = txt.match(/\b(\d{1,4})\b/);
@@ -136,7 +145,7 @@
       var n = parseInt(m[1], 10);
       if (!n || n > 10000) return;
       var u = M.bySnU && M.bySnU[rm[1]];
-      var z = (u && u.zone) || '';
+      var z = u ? (keyFn ? keyFn({ u: u }) : u.zone) : '';
       total += n;
       if (z) byZone[z] = (byZone[z] || 0) + n;
       all.push({ zone: z, woreda: u && u.woreda, n: n, text: txt });
@@ -147,8 +156,10 @@
   function aefiFromRemarks() {
     var severe = [], mild = [], feedback = [];
     var remarks = (M && M.remarks) || [];
+    var inScope = new Set(scopeUnits().map(function (u) { return u.sn; }));
     remarks.forEach(function (rm) {
-      if (!Array.isArray(rm) || rm.length < 3) return;
+      if (!Array.isArray(rm) || rm.length < 3 || !inScope.has(rm[1])) return;
+      if (!inDays(rm[0])) return;
       var txt = String(rm[2] || '');
       var u = M.bySnU && M.bySnU[rm[1]];
       var loc = (u && u.zone ? u.zone + ' ' : '') + (u && u.woreda ? u.woreda : '');
@@ -196,7 +207,12 @@
         if (!isNaN(dtObj.getTime())) dateStr = dtObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
       } catch (e) {}
     }
-    T(1, 2, [liveEl('#title') || 'Campaign presentation']);
+    var rawTitle = liveEl('#title') || 'Campaign presentation';
+    var orgWords = liveEl('.org .en').split(/\s+/).filter(Boolean).length;
+    var titleWords = rawTitle.split(/\s+/).filter(Boolean);
+    var shortTitle = (orgWords > 0 && titleWords.length > orgWords + 1)
+      ? titleWords.slice(orgWords).join(' ') : rawTitle;
+    T(1, 2, [shortTitle]);
     T(1, 3, [dayLabel.toUpperCase().replace(/^DAY /, 'Day ') + (dateStr ? '  •  ' + dateStr : '') +
       (isAll ? '' : '  •  ' + scope), liveOrg]);
     T(1, 7, [liveMotto || liveOrg]);
@@ -210,14 +226,14 @@
     T(2, 3, [dayLabel + (dateStr ? ', ' + dateStr : '')]);
     T(2, 28, [liveMotto || liveOrg]);
     T(2, 31, [dayLabel + ': ' + fmt(cum.tot) + ' children vaccinated across ' + subCount +
-      ' sub-cities (' + rowCount + ' woreda reporting rows).']);
+      ' ' + (C.scopedZone ? C.groupLabel + ' in ' + scope : 'sub-cities (' + rowCount + ' woreda reporting rows)') + '.']);
     T(2, 34, ['For this campaign, which plans to reach ' + fmt(tgt) +
       ' children, health professionals organised into ' + fmt(teamPlan) + ' teams have been deployed. ']);
 
     /* Slide 3 — at a glance */
     T(3, 2, [dayLabel + ' at a glance']);
-    T(3, 3, ['Children aged 0–11 and 12–59 months, ' + subCount + ' sub-cities, ' + rowCount +
-      ' woreda reporting rows' + (isAll ? '' : ' — ' + scope)]);
+    T(3, 3, ['Children aged 0–11 and 12–59 months, ' + subCount + ' ' + C.groupLabel +
+      (C.scopedZone ? ' in ' + scope : ', ' + rowCount + ' woreda reporting rows')]);
     T(3, 7, fmt(cum.tot));
     T(3, 8, ['children vaccinated']);
     T(3, 12, pct(cov(cum.tot, cur.dtgt)));
@@ -235,7 +251,7 @@
       (afpTot ? fmt(afpTot) + ' AFP alerts' : 'no AFP alerts')]);
     var abovePace = C.zoneTot.filter(function (g) { return g.cov != null && g.cov >= 1 / C.totalDays; }).length;
     var highDaily = rows.filter(function (r) { return r.dcov != null && r.dcov >= CFG.overCoverage; }).length;
-    T(3, 35, [abovePace + ' of ' + subCount + ' sub-cities passed ' + evenPace + ' of the ' + C.totalDays +
+    T(3, 35, [abovePace + ' of ' + subCount + ' ' + C.groupLabel + ' passed ' + evenPace + ' of the ' + C.totalDays +
       '-day target. ' + highDaily + ' of ' + rowCount + ' woredas reported ' + overPct +
       ' or more of their daily target; high daily percentages need a target and data check.']);
 
@@ -253,8 +269,8 @@
     CH(4, 7, { cats: ['Daily target', 'Vaccinated ' + dayLabel, 'Remaining (' + C.totalDays + '-day)'],
       series: [{ vals: [cur.dtgt, cum.tot, remain] }] });
 
-    /* Slide 5 — coverage by sub-city */
-    T(5, 2, ['Coverage by sub-city']);
+    /* Slide 5 — coverage by selected group */
+    T(5, 2, ['Coverage by ' + (C.scopedZone ? 'woreda' : 'sub-city')]);
     var scSorted = C.zoneTot.slice().sort(function (a, b) { return (b.cov == null ? -1 : b.cov) - (a.cov == null ? -1 : a.cov); });
     if (scSorted.length) {
       var firstG = scSorted[0], lastG = scSorted[scSorted.length - 1];
@@ -272,11 +288,11 @@
       });
     }
 
-    /* Slide 6 — sub-city performance table */
-    T(6, 2, ['Sub-city performance table']);
+    /* Slide 6 — group performance table */
+    T(6, 2, [C.groupLabelOne + ' performance table']);
     T(6, 3, [dayLabel + ' results against daily and ' + C.totalDays + '-day targets']);
     var tblSorted = C.zoneTot.slice().sort(function (a, b) { return (b.cov == null ? -1 : b.cov) - (a.cov == null ? -1 : a.cov); });
-    var tblRows = [['Sub-city', fmt(tgt) + ' (' + C.totalDays + '-day)', 'Daily target', 'Vaccinated', '% of daily', '% of ' + C.totalDays + '-day', 'Teams reported']];
+    var tblRows = [[C.groupLabelOne, fmt(tgt) + ' (' + C.totalDays + '-day)', 'Daily target', 'Vaccinated', '% of daily', '% of ' + C.totalDays + '-day', 'Teams reported']];
     tblSorted.forEach(function (g) {
       var tm = C.zoneTeams[g.key] || { rep: 0, plan: 0 };
       tblRows.push([g.key, fmt(g.tgt), fmt(g.dtgt), fmt(g.a.tot), pct(g.dcov), pct(g.cov), fmt(tm.rep) + ' / ' + fmt(tm.plan)]);
@@ -330,7 +346,7 @@
     /* Slide 9 — where children were vaccinated */
     T(9, 2, ['Where children were vaccinated']);
     T(9, 4, ['Share of children by place']);
-    T(9, 6, ['Mix by sub-city']);
+    T(9, 6, ['Mix by ' + C.groupLabel]);
     var places = [['School', cum.pSchool || 0], ['House', cum.pHouse || 0], ['Other place', cum.pOther || 0],
       ['Street', cum.pStreet || 0], ['Market', cum.pMarket || 0]].sort(function (a, b) { return b[1] - a[1]; });
     var placeDen = places.reduce(function (s, p) { return s + p[1]; }, 0) || 1;
@@ -355,13 +371,13 @@
 
     /* Slide 10 — live choropleth map */
     T(10, 2, ['Children vaccinated by woreda']);
-    T(10, 3, [dayLabel + ' total: ' + fmt(cum.tot) + ' children across ' + subCount + ' sub-cities' +
-      (isAll ? '' : ' — ' + scope)]);
+    T(10, 3, [dayLabel + ' total: ' + fmt(cum.tot) + ' children across ' + subCount + ' ' + C.groupLabel +
+      (isAll ? '' : ' in ' + scope)]);
 
     /* Slide 11 — vial accountability */
     T(11, 2, ['Vaccine vial accountability']);
     T(11, 3, [(C.w <= CFG.maxWastage && C.bw <= CFG.maxWastage
-      ? 'Every vial received is accounted for; wastage is low citywide (nOPV2 ' + pct(C.w) + ', bOPV ' + pct(C.bw) + ')'
+      ? 'Every vial received is accounted for; wastage is low ' + (isAll ? 'citywide' : 'in ' + scope) + ' (nOPV2 ' + pct(C.w) + ', bOPV ' + pct(C.bw) + ')'
       : 'Review vial wastage: nOPV2 ' + pct(C.w) + ', bOPV ' + pct(C.bw) + ' against the ' + limitPct + ' limit')]);
     var vialLabels = ['Used', 'Partially used', 'Returned good', 'Broken'];
     T(11, 5, ['nOPV2']);
@@ -385,8 +401,8 @@
     T(11, 39, ['dose wastage: share of doses from unreturned vials that did not reach a child (' + fmt(CFG.bopvDosesPerVial || 20) + ' doses per vial)']);
     CH(11, 25, { cats: vialLabels, series: [{ vals: [cum.bused || 0, cum.bpart || 0, cum.bretG || 0, cum.bbrk || 0] }] });
 
-    /* Slide 12 — wastage by sub-city */
-    T(12, 2, ['Wastage rate by sub-city']);
+    /* Slide 12 — wastage by selected group */
+    T(12, 2, ['Wastage rate by ' + (C.scopedZone ? 'woreda' : 'sub-city')]);
     T(12, 5, ['Woredas above the ' + limitPct + ' limit']);
     var wz = C.zoneTot.slice().filter(function (g) { return g.w != null || g.bw != null; })
       .sort(function (a, b) { return (b.w == null ? -1 : b.w) - (a.w == null ? -1 : a.w); });
@@ -400,7 +416,7 @@
       });
       var topW = wz[0];
       T(12, 3, [topW.key + ' is highest for nOPV2 at ' + pct(topW.w) +
-        '; all sub-cities are ' + (wz.some(function (g) { return g.w > CFG.maxWastage || g.bw > CFG.maxWastage; })
+        '; all ' + C.groupLabel + ' are ' + (wz.some(function (g) { return g.w > CFG.maxWastage || g.bw > CFG.maxWastage; })
           ? 'not all under the ' + limitPct + ' limit'
           : 'under the ' + limitPct + ' limit')]);
     }
@@ -445,7 +461,7 @@
       return { key: k, n: Math.max(0, C.zoneTeams[k].plan - C.zoneTeams[k].rep) };
     }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; });
     var gapSum = gaps.reduce(function (s, x) { return s + x.n; }, 0);
-    T(13, 3, [gapSum ? fmt(gapSum) + ' teams had not reported' +
+    T(13, 3, [gapSum ? fmt(gapSum) + ' ' + (gapSum === 1 ? 'team has' : 'teams have') + ' not reported' +
       (gaps.length ? ': ' + gaps.slice(0, 3).map(function (x) { return fmt(x.n) + ' in ' + x.key; }).join(', ') +
         (gaps.length > 3 ? ' and ' + (gaps.length - 3) + ' more' : '') : '') + '.'
       : 'All reporting teams submitted their daily tally.']);
@@ -480,7 +496,7 @@
     T(15, 8, ['zero-dose children vaccinated']);
     T(15, 12, fmt(cum.uvV || 0) + ' of ' + fmt(cum.uvId || 0));
     T(15, 13, ['under-vaccinated children vaccinated']);
-    T(15, 19, ['Children unvaccinated at visit, by sub-city']);
+    T(15, 19, ['Children unvaccinated at visit, by ' + C.groupLabel]);
     var unvaxTot = C.unvax ? C.unvax.total : null;
     T(15, 17, unvaxTot != null ? fmt(unvaxTot) : '–');
     T(15, 18, [unvaxTot != null ? fmt(unvaxTot) + ' unvaccinated at visit'
@@ -751,7 +767,7 @@
     var ax = chartModel.axes && chartModel.axes[0] ? chartModel.axes[0] : {};
     var common = {
       responsive: true, maintainAspectRatio: false, animation: false,
-      devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
+      devicePixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
       plugins: {
         legend: chartModel.legend ? {
           display: true, position: chartModel.legend === 't' ? 'top' : 'bottom',
@@ -1010,6 +1026,38 @@
     return wrap;
   }
 
+  /* Keep every text box inside its exact PowerPoint geometry: shrink only
+   * when live text is longer than the original slide's text, never overlap. */
+  function fitText(root) {
+    var slide = root.closest ? root.closest('.ppt-slide') : null;
+    var sc = 1;
+    if (slide) sc = parseFloat(slide.style.getPropertyValue('--ppt-scale')) || 1;
+    var pad = 1.2 / sc;
+    Array.prototype.forEach.call(root.querySelectorAll('.ppt-txt'), function (wrap) {
+      var spans = Array.prototype.slice.call(wrap.querySelectorAll('span'));
+      if (!spans.length || !wrap.textContent.trim()) return;
+      var bases = spans.map(function (sp) { return parseFloat(sp.style.fontSize) || 16; });
+      for (var step = 0; step < 30; step++) {
+        var over = wrap.scrollHeight > wrap.clientHeight + 0.5 || wrap.scrollWidth > wrap.clientWidth + 0.5;
+        if (!over) {
+          var wr = wrap.getBoundingClientRect();
+          for (var k = 0; k < spans.length; k++) {
+            var r = spans[k].getBoundingClientRect();
+            if (r.width > 0.5 && (r.bottom > wr.bottom + pad || r.right > wr.right + pad ||
+                r.top < wr.top - pad || r.left < wr.left - pad)) { over = true; break; }
+          }
+        }
+        if (!over) break;
+        if (bases.every(function (b) { return b <= 8; })) break;
+        var factor = 0.95;
+        spans.forEach(function (sp, i) {
+          bases[i] = Math.max(8, bases[i] * factor);
+          sp.style.fontSize = bases[i].toFixed(2) + 'px';
+        });
+      }
+    });
+  }
+
   function showSlide(n) {
     if (!deck) return;
     var total = deck.slides.length;
@@ -1036,6 +1084,7 @@
     stage.innerHTML = '';
     stage.appendChild(view);
     layout();
+    fitText(view);
     initCharts(view);
     var sc = document.getElementById('slideCount');
     if (sc) sc.textContent = (idx + 1) + ' / ' + total;

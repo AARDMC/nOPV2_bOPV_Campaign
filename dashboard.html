@@ -3848,8 +3848,10 @@ document.addEventListener('DOMContentLoaded', init);
 #presenter.ppt-v2 .ppt-enter{animation:pptSlideIn .22s ease both}
 @keyframes pptSlideIn{from{opacity:.35;transform:translate(-50%,-50%) scale(calc(var(--ppt-scale,1) * .985))}to{opacity:1;transform:translate(-50%,-50%) scale(var(--ppt-scale,1))}}
 #presenter.ppt-v2 .ppt-el{position:absolute;box-sizing:border-box;display:block}
-#presenter.ppt-v2 .ppt-txt{width:100%;height:100%;display:flex;flex-direction:column;overflow:visible}
-#presenter.ppt-v2 .ppt-para{width:100%;line-height:1.15;white-space:pre-wrap;overflow-wrap:break-word}
+#presenter.ppt-v2 .ppt-slide{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+#presenter.ppt-v2 .ppt-txt{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+#presenter.ppt-v2 .ppt-para{width:100%;line-height:1.12;white-space:pre-wrap;overflow-wrap:break-word}
+#presenter.ppt-v2 .ppt-txt span{display:inline-block;line-height:1.08;vertical-align:baseline}
 #presenter.ppt-v2 .ppt-image img{width:100%;height:100%;object-fit:fill;display:block}
 #presenter.ppt-v2 .ppt-map{width:100%;height:100%;overflow:hidden}
 #presenter.ppt-v2 .ppt-map img{width:100%;height:100%;object-fit:contain;display:block}
