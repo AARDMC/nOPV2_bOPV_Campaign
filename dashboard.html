@@ -3832,5 +3832,41 @@ document.addEventListener('DOMContentLoaded', init);
     </div>
   </div>
 </div>
+
+<!-- ===== Isolated PowerPoint presenter (appended override only) ===== -->
+<style id="pptPresenterStyle">
+#presenter.ppt-v2{background:#0a162d;font-family:"Public Sans",Arial,sans-serif}
+#presenter.ppt-v2 .p-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 14px;background:rgba(9,20,43,.96);border-bottom:1px solid rgba(255,255,255,.16);position:relative;z-index:3;flex-wrap:wrap}
+#presenter.ppt-v2 .p-title{font-size:13px;font-weight:800;color:#e8f1ff;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#presenter.ppt-v2 .p-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+#presenter.ppt-v2 .p-btn{padding:6px 11px;font-size:12px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff;transition:background .15s ease}
+#presenter.ppt-v2 .p-btn:hover{background:rgba(255,255,255,.26)}
+#presenter.ppt-v2 .p-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:6px;background:#0a162d}
+#presenter.ppt-v2 .p-foot{display:none}
+#presenter.ppt-v2 .ppt-loading{color:#cfe0ff;font-size:15px;font-weight:600;padding:20px}
+#presenter.ppt-v2 .ppt-slide{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform:translate(-50%,-50%) scale(var(--ppt-scale,1));transform-origin:center center;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.55);overflow:hidden;flex:none}
+#presenter.ppt-v2 .ppt-enter{animation:pptSlideIn .22s ease both}
+@keyframes pptSlideIn{from{opacity:.35;transform:translate(-50%,-50%) scale(calc(var(--ppt-scale,1) * .985))}to{opacity:1;transform:translate(-50%,-50%) scale(var(--ppt-scale,1))}}
+#presenter.ppt-v2 .ppt-el{position:absolute;box-sizing:border-box;display:block}
+#presenter.ppt-v2 .ppt-txt{width:100%;height:100%;display:flex;flex-direction:column;overflow:visible}
+#presenter.ppt-v2 .ppt-para{width:100%;line-height:1.15;white-space:pre-wrap;overflow-wrap:break-word}
+#presenter.ppt-v2 .ppt-image img{width:100%;height:100%;object-fit:fill;display:block}
+#presenter.ppt-v2 .ppt-map{width:100%;height:100%;overflow:hidden}
+#presenter.ppt-v2 .ppt-map img{width:100%;height:100%;object-fit:contain;display:block}
+#presenter.ppt-v2 .ppt-map svg{width:100%;height:100%;max-height:none!important;display:block;background:#F7FBFF}
+#presenter.ppt-v2 .ppt-table{width:100%;height:100%;overflow:hidden}
+#presenter.ppt-v2 .ppt-table table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed}
+#presenter.ppt-v2 .ppt-table td{padding:1px 7px;border:none;line-height:1.12;white-space:nowrap;overflow:hidden;vertical-align:middle}
+#presenter.ppt-v2 .ppt-chart{background:#fff;border:1px solid #E5EDEF;border-radius:6px;overflow:hidden}
+#presenter.ppt-v2 .ppt-chart-canvas{display:block;width:100%!important;height:100%!important}
+#presenter.ppt-v2:fullscreen .p-stage,#presenter.ppt-v2:-webkit-full-screen .p-stage{padding:0}
+@media(max-width:720px){
+  #presenter.ppt-v2 .p-top{padding:6px 8px}
+  #presenter.ppt-v2 .p-title{max-width:100%;font-size:12px}
+  #presenter.ppt-v2 .p-actions{width:100%;justify-content:flex-start}
+  #presenter.ppt-v2 .p-btn{padding:5px 9px;font-size:11px}
+}
+</style>
+<script src="ppt-presenter/ppt-presenter.js"></script>
 </body>
 </html>
