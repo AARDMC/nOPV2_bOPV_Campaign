@@ -735,9 +735,9 @@
       var cfg = chart.options.plugins && chart.options.plugins.pptLabels;
       if (!cfg || !cfg.series) return;
       var ctx = chart.ctx;
+      var horiz = chart.options.indexAxis === 'y';
       ctx.save();
       ctx.font = '700 11px "Public Sans",Arial,sans-serif';
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       chart.data.datasets.forEach(function (ds, di) {
         var meta = chart.getDatasetMeta(di);
@@ -750,8 +750,15 @@
           var lines = lbl.split('\n');
           var inEnd = cfg.pos === 'inEnd';
           ctx.fillStyle = inEnd ? '#FFFFFF' : '#0B3B47';
-          var y0 = inEnd ? pt.y + 13 : pt.y - 8 - (lines.length - 1) * 12;
-          lines.forEach(function (ln, li) { ctx.fillText(ln, pt.x, y0 + li * 12); });
+          if (horiz) {
+            ctx.textAlign = inEnd ? 'right' : 'left';
+            var x0 = inEnd ? pt.x - 8 : pt.x + 8;
+            lines.forEach(function (ln, li) { ctx.fillText(ln, x0, pt.y + li * 12); });
+          } else {
+            ctx.textAlign = 'center';
+            var y0 = inEnd ? pt.y + 13 : pt.y - 8 - (lines.length - 1) * 12;
+            lines.forEach(function (ln, li) { ctx.fillText(ln, pt.x, y0 + li * 12); });
+          }
         });
       });
       ctx.restore();
@@ -764,11 +771,17 @@
     }) : chartModel.series;
     var cats = (override && override.cats) ? override.cats : (series[0] ? series[0].cats : []);
     var isDoughnut = chartModel.types.indexOf('doughnutChart') >= 0;
+    var isHoriz = chartModel.barDir === 'bar';
     var ax = chartModel.axes && chartModel.axes[0] ? chartModel.axes[0] : {};
     var common = {
       responsive: true, maintainAspectRatio: false, animation: false,
       devicePixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
+      // Dashboard registers global dataLabels / barLabels plugins for its own
+      // charts; disable them here so presenter bars get exactly one live label.
       plugins: {
+        dataLabels: { display: false },
+        barLabels: { display: false },
+        refLine: { value: null },
         legend: chartModel.legend ? {
           display: true, position: chartModel.legend === 't' ? 'top' : 'bottom',
           labels: { boxWidth: 10, boxHeight: 10, padding: 8, font: { size: 11, family: '"Public Sans",Arial,sans-serif' }, color: '#1B2B34', usePointStyle: false }
@@ -834,20 +847,24 @@
       };
     });
     common.plugins.pptLabels = { series: labelSeries, pos: chartModel.dLbls && chartModel.dLbls.pos };
-    common.scales = {
-      x: {
+    var hasLabels = labelSeries.some(function (s) { return s.showVal || (s.labels && s.labels.some(Boolean)); });
+    if (!isDoughnut) {
+      common.indexAxis = isHoriz ? 'y' : 'x';
+      common.layout = { padding: isHoriz ? { right: hasLabels ? 48 : 8 } : (hasLabels ? { top: 20 } : 0) };
+      var catScale = {
         stacked: chartModel.grouping === 'stacked',
         grid: { display: false, drawBorder: false },
         ticks: { color: '#1B2B34', font: { size: cats.length > 10 ? 10 : 11, family: '"Public Sans",Arial,sans-serif' }, autoSkip: false, maxRotation: cats.length > 8 ? 38 : 0, minRotation: 0 }
-      },
-      y: {
+      };
+      var valScale = {
         stacked: chartModel.grouping === 'stacked',
         min: ax.min != null ? ax.min : 0,
         max: ax.max != null ? ax.max : undefined,
         grid: { color: '#E4ECEF', drawBorder: false },
         ticks: { color: '#52646B', font: { size: 10, family: '"Public Sans",Arial,sans-serif' }, callback: fmtAx }
-      }
-    };
+      };
+      common.scales = isHoriz ? { x: valScale, y: catScale } : { x: catScale, y: valScale };
+    }
     return { type: 'bar', data: { labels: cats, datasets: datasets }, options: common, plugins: [pptLabelPlugin] };
   }
 
