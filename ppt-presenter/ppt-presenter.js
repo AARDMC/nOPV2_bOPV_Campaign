@@ -49,6 +49,18 @@
   function colorVal(v, fallback) {
     return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : (fallback || null);
   }
+  /* PowerPoint 1pt = 4/3 CSS px at 96dpi on a 1280x720 slide. */
+  function pxPt(pt, fallback) {
+    return (pt != null && isFinite(Number(pt)) ? Number(pt) : (fallback || 11)) * 4 / 3;
+  }
+  /* Theme fonts come straight from deck.json (majorFont / minorFont). */
+  function themeFontStack(font) {
+    var tf = (deck && deck.themeFonts) || { major: 'Cambria', minor: 'Calibri' };
+    if (font === '+mj-lt') return '"' + tf.major + '","Caladea",Georgia,serif';
+    if (font === '+mn-lt' || !font) return '"' + tf.minor + '","Carlito","Segoe UI",Arial,sans-serif';
+    if (/^[A-Za-z0-9 _\-]+$/.test(font)) return '"' + font + '",' + themeFontStack(null);
+    return themeFontStack(null);
+  }
   function safeCall(fn) {
     try { return typeof fn === 'function' ? fn.apply(null, Array.prototype.slice.call(arguments, 1)) : null; }
     catch (e) { return null; }
@@ -621,7 +633,7 @@
     if (fill) node.style.background = fill;
     var ln = el.line;
     if (ln && !ln.none && colorVal(ln.color)) {
-      node.style.border = (ln.width || 1) + 'px solid ' + ln.color;
+      node.style.border = pxPt(ln.width, 1).toFixed(2) + 'px solid ' + ln.color;
     }
     var prst = el.prst || 'rect';
     if (prst === 'ellipse') node.style.borderRadius = '50%';
@@ -669,7 +681,7 @@
     s.style.fontStyle = style.i ? 'italic' : 'normal';
     if (style.u) s.style.textDecoration = 'underline';
     s.style.color = colorVal(style.color, '#1B2B34');
-    s.style.fontFamily = style.font === '+mj-lt' ? '"Poppins","Public Sans",Arial,sans-serif' : '"Public Sans","Poppins",Arial,sans-serif';
+    s.style.fontFamily = themeFontStack(style.font);
     return s;
   }
 
@@ -698,9 +710,13 @@
         if (src) {
           if (colorVal(src.fill)) td.style.background = src.fill;
           td.style.textAlign = src.align === 'r' ? 'right' : src.align === 'ctr' ? 'center' : 'left';
-          td.style.fontSize = ((src.sz || 12) * 4 / 3) + 'px';
+          td.style.fontSize = pxPt(src.sz, 12) + 'px';
           td.style.fontWeight = src.b ? '700' : '400';
           td.style.color = colorVal(src.color, '#1B2B34');
+          td.style.fontFamily = themeFontStack(src.font);
+          if (src.border && colorVal(src.border.color)) {
+            td.style.border = pxPt(src.border.width, 0.5).toFixed(2) + 'px solid ' + src.border.color;
+          }
         }
         td.textContent = String(val == null ? '' : val);
         tr.appendChild(td);
@@ -736,28 +752,36 @@
       if (!cfg || !cfg.series) return;
       var ctx = chart.ctx;
       var horiz = chart.options.indexAxis === 'y';
+      var base = Object.assign({ sz: 11, b: false, color: '#1B2B34', font: '+mn-lt' }, cfg.style || {});
       ctx.save();
-      ctx.font = '700 11px "Public Sans",Arial,sans-serif';
       ctx.textBaseline = 'middle';
       chart.data.datasets.forEach(function (ds, di) {
         var meta = chart.getDatasetMeta(di);
         if (meta.hidden || meta.type !== 'bar') return;
         var sc = cfg.series[di] || {};
         meta.data.forEach(function (pt, pi) {
+          var pk = String(pi);
+          var pOpt = Object.assign({}, (cfg.points && cfg.points[pk]) || {}, (sc.points && sc.points[pk]) || {});
+          var st = Object.assign({}, base, sc.style || {}, pOpt.style || {});
+          var pos = pOpt.pos || sc.pos || cfg.pos || 'outEnd';
           var lbl = (sc.labels && sc.labels[pi] != null) ? String(sc.labels[pi]) : null;
-          if (lbl == null && sc.showVal) lbl = labelText(ds.data[pi], sc.format);
+          if (lbl == null && pOpt.showVal !== false && sc.showVal) lbl = labelText(ds.data[pi], sc.format);
           if (!lbl) return;
-          var lines = lbl.split('\n');
-          var inEnd = cfg.pos === 'inEnd';
-          ctx.fillStyle = inEnd ? '#FFFFFF' : '#0B3B47';
+          var lines = String(lbl).split('\n');
+          var size = pxPt(st.sz, 11);
+          var lineH = size * 1.12;
+          ctx.font = (st.b ? '700 ' : '400 ') + size.toFixed(2) + 'px ' + themeFontStack(st.font);
+          ctx.fillStyle = colorVal(st.color, '#1B2B34');
+          var inEnd = pos === 'inEnd';
           if (horiz) {
             ctx.textAlign = inEnd ? 'right' : 'left';
             var x0 = inEnd ? pt.x - 8 : pt.x + 8;
-            lines.forEach(function (ln, li) { ctx.fillText(ln, x0, pt.y + li * 12); });
+            var y0 = pt.y - ((lines.length - 1) * lineH) / 2;
+            lines.forEach(function (ln, li) { ctx.fillText(ln, x0, y0 + li * lineH); });
           } else {
             ctx.textAlign = 'center';
-            var y0 = inEnd ? pt.y + 13 : pt.y - 8 - (lines.length - 1) * 12;
-            lines.forEach(function (ln, li) { ctx.fillText(ln, pt.x, y0 + li * 12); });
+            var y0 = inEnd ? pt.y + 13 : pt.y - 8 - (lines.length - 1) * lineH;
+            lines.forEach(function (ln, li) { ctx.fillText(ln, pt.x, y0 + li * lineH); });
           }
         });
       });
@@ -773,6 +797,9 @@
     var isDoughnut = chartModel.types.indexOf('doughnutChart') >= 0;
     var isHoriz = chartModel.barDir === 'bar';
     var ax = chartModel.axes && chartModel.axes[0] ? chartModel.axes[0] : {};
+    var axStyles = chartModel.axisStyle || {};
+    var catSt = axStyles.cat || {}, valSt = axStyles.val || {};
+    var legSt = chartModel.legendStyle || {};
     var common = {
       responsive: true, maintainAspectRatio: false, animation: false,
       devicePixelRatio: Math.min(3, Math.max(2, window.devicePixelRatio || 1)),
@@ -784,7 +811,11 @@
         refLine: { value: null },
         legend: chartModel.legend ? {
           display: true, position: chartModel.legend === 't' ? 'top' : 'bottom',
-          labels: { boxWidth: 10, boxHeight: 10, padding: 8, font: { size: 11, family: '"Public Sans",Arial,sans-serif' }, color: '#1B2B34', usePointStyle: false }
+          labels: {
+            boxWidth: 10, boxHeight: 10, padding: 8, usePointStyle: false,
+            font: { size: pxPt(legSt.sz, 12), family: themeFontStack(legSt.font), weight: legSt.b ? '700' : '400' },
+            color: colorVal(legSt.color, '#1B2B34')
+          }
         } : { display: false },
         tooltip: { enabled: true, titleFont: { size: 12 }, bodyFont: { size: 12 } }
       }
@@ -817,10 +848,12 @@
         };
       }
       var bg = (s.vals || []).map(function (_, i) { return pc2[i] || colorVal(s.color, PAL[si % PAL.length]); });
+      // PowerPoint gapWidth is the gap as a percentage of bar width, so the
+      // bar cluster occupies 100/(100+gapWidth) of each category slot.
+      var catPct = 100 / (100 + (chartModel.gapWidth != null ? chartModel.gapWidth : 150));
       return {
         type: 'bar', label: s.name, data: s.vals || [], backgroundColor: bg,
-        borderWidth: 0, barPercentage: chartModel.grouping === 'stacked' ? 0.9 : 0.82,
-        categoryPercentage: 0.72, order: 1
+        borderWidth: 0, barPercentage: 1, categoryPercentage: catPct, order: 1
       };
     });
     var fmtAx = function (v) {
@@ -832,36 +865,69 @@
     };
     var showVal = !!(chartModel.dLbls && chartModel.dLbls.showVal);
     var labelSeries = series.map(function (s) {
-      var ptFmts = {};
-      Object.keys(s.pointLabelFormats || {}).forEach(function (k) { ptFmts[k] = decodePointFmt(s.pointLabelFormats[k]); });
       var lbls = s.labels ? s.labels.slice() : null;
-      if (lbls) {
-        Object.keys(ptFmts).forEach(function (k) { if (lbls[k] == null) lbls[k] = ptFmts[k]; });
-      } else if (Object.keys(ptFmts).length) {
-        lbls = (s.vals || []).map(function (_, i) { return ptFmts[i] != null ? ptFmts[i] : null; });
-      }
+      var pts = {};
+      Object.keys(s.labelPoints || {}).forEach(function (k) {
+        var v = s.labelPoints[k] || {};
+        pts[k] = { pos: v.pos, style: v.style, showVal: v.showVal };
+      });
       return {
         labels: lbls,
-        showVal: (s.showVal != null) ? !!s.showVal : (showVal && !lbls),
-        format: s.labelFormat || (chartModel.dLbls && chartModel.dLbls.format) || null
+        showVal: s.showVal != null ? !!s.showVal : (s.type !== 'lineChart' && showVal && !lbls),
+        format: s.labelFormat || (chartModel.dLbls && chartModel.dLbls.format) || null,
+        style: s.labelStyle || null,
+        pos: s.labelPos || null,
+        points: pts
       };
     });
-    common.plugins.pptLabels = { series: labelSeries, pos: chartModel.dLbls && chartModel.dLbls.pos };
+    var lblPts = (chartModel.dLbls && chartModel.dLbls.points) || {};
+    var chartPts = {};
+    Object.keys(lblPts).forEach(function (k) {
+      chartPts[k] = { pos: lblPts[k].pos, style: lblPts[k].style, showVal: lblPts[k].showVal };
+    });
+    common.plugins.pptLabels = {
+      series: labelSeries, pos: chartModel.dLbls && chartModel.dLbls.pos,
+      style: (chartModel.dLbls && chartModel.dLbls.style) || null, points: chartPts
+    };
     var hasLabels = labelSeries.some(function (s) { return s.showVal || (s.labels && s.labels.some(Boolean)); });
     if (!isDoughnut) {
       common.indexAxis = isHoriz ? 'y' : 'x';
-      common.layout = { padding: isHoriz ? { right: hasLabels ? 48 : 8 } : (hasLabels ? { top: 20 } : 0) };
+      var baseLbl = Object.assign({ sz: 11, b: false }, chartModel.dLbls && chartModel.dLbls.style);
+      var maxLines = 1, maxChars = 0;
+      labelSeries.forEach(function (ls, si) {
+        var items = ls.labels ? ls.labels.slice() : (ls.showVal ? (series[si].vals || []).map(function (v) { return labelText(v, ls.format); }) : []);
+        items.forEach(function (lbl) {
+          if (lbl == null) return;
+          String(lbl).split('\n').forEach(function (ln) { maxChars = Math.max(maxChars, ln.length); });
+          maxLines = Math.max(maxLines, String(lbl).split('\n').length);
+        });
+        Object.keys(ls.points).forEach(function (k) { if (ls.points[k].style && ls.points[k].style.sz) baseLbl.sz = Math.max(baseLbl.sz, ls.points[k].style.sz); });
+      });
+      var lblPx = pxPt(baseLbl.sz, 11);
+      var topPad = isHoriz ? 0 : (hasLabels ? Math.ceil(lblPx * maxLines + 10) : 0);
+      var rightPad = isHoriz ? (hasLabels ? Math.min(110, Math.ceil(maxChars * lblPx * 0.62 + 16)) : 8) : 0;
+      common.layout = { padding: { top: topPad, right: rightPad, bottom: 0, left: 0 } };
       var catScale = {
         stacked: chartModel.grouping === 'stacked',
-        grid: { display: false, drawBorder: false },
-        ticks: { color: '#1B2B34', font: { size: cats.length > 10 ? 10 : 11, family: '"Public Sans",Arial,sans-serif' }, autoSkip: false, maxRotation: cats.length > 8 ? 38 : 0, minRotation: 0 }
+        grid: { display: false },
+        border: catSt.lineColor ? { display: true, color: catSt.lineColor, width: pxPt(catSt.lineWidth, 1) } : { display: false },
+        ticks: {
+          color: colorVal(catSt.color, '#1B2B34'),
+          font: { size: pxPt(catSt.sz, cats.length > 10 ? 10 : 11), family: themeFontStack(catSt.font), weight: catSt.b ? '700' : '400' },
+          autoSkip: false, maxRotation: cats.length > 8 ? 38 : 0, minRotation: 0
+        }
       };
       var valScale = {
         stacked: chartModel.grouping === 'stacked',
         min: ax.min != null ? ax.min : 0,
         max: ax.max != null ? ax.max : undefined,
-        grid: { color: '#E4ECEF', drawBorder: false },
-        ticks: { color: '#52646B', font: { size: 10, family: '"Public Sans",Arial,sans-serif' }, callback: fmtAx }
+        grid: { color: colorVal(valSt.gridColor, '#E1E8EA'), lineWidth: valSt.gridWidth ? pxPt(valSt.gridWidth, 0.75) : 1 },
+        border: valSt.lineColor ? { display: true, color: valSt.lineColor, width: pxPt(valSt.lineWidth, 1) } : { display: false },
+        ticks: {
+          color: colorVal(valSt.color, '#1B2B34'),
+          font: { size: pxPt(valSt.sz, 11), family: themeFontStack(valSt.font), weight: valSt.b ? '700' : '400' },
+          callback: fmtAx
+        }
       };
       common.scales = isHoriz ? { x: valScale, y: catScale } : { x: catScale, y: valScale };
     }
@@ -961,6 +1027,17 @@
           img.src = new URL(el.src, BASE).href;
           img.alt = el.descr || '';
           img.draggable = false;
+          if (el.crop) {
+            var l = el.crop.l || 0, r = el.crop.r || 0, t = el.crop.t || 0, b = el.crop.b || 0;
+            node.style.overflow = 'hidden';
+            img.style.position = 'absolute';
+            img.style.maxWidth = 'none';
+            img.style.maxHeight = 'none';
+            img.style.width = (100 / (1 - l - r)) + '%';
+            img.style.height = (100 / (1 - t - b)) + '%';
+            img.style.left = (-(l / (1 - l - r)) * 100) + '%';
+            img.style.top = (-(t / (1 - t - b)) * 100) + '%';
+          }
           node.appendChild(img);
         }
       } else if (el.kind === 'table') {
@@ -1133,12 +1210,7 @@
     if (!w || !h) return;
     var scale = Math.min(w / deck.width, h / deck.height);
     var slide = stage.querySelector('.ppt-slide');
-    if (slide) {
-      slide.style.setProperty('--ppt-scale', String(scale));
-      Array.prototype.forEach.call(slide.querySelectorAll('[data-chart-id]'), function (n) {
-        n.style.borderRadius = Math.max(1, 6 * scale) + 'px';
-      });
-    }
+    if (slide) slide.style.setProperty('--ppt-scale', String(scale));
   }
 
   /* ------------------------- global hooks ------------------------- */
