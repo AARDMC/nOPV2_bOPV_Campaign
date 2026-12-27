@@ -513,15 +513,20 @@
     T(15, 12, fmt(cum.uvV || 0) + ' of ' + fmt(cum.uvId || 0));
     T(15, 13, ['under-vaccinated children vaccinated']);
     T(15, 19, ['Children unvaccinated at visit, by ' + C.groupLabel]);
-    var unvaxTot = C.unvax ? C.unvax.total : null;
-    T(15, 17, unvaxTot != null ? fmt(unvaxTot) : '–');
-    T(15, 18, [unvaxTot != null ? fmt(unvaxTot) + ' unvaccinated at visit'
-      : 'No unvaccinated children recorded in the loaded remarks']);
+    var unvaxByZone = {};
+    C.zoneTot.forEach(function (g) {
+      var a = g.a || g || {};
+      unvaxByZone[g.key] = Math.max(0, (Number(a.zdId) || 0) - (Number(a.zdV) || 0))
+        + Math.max(0, (Number(a.uvId) || 0) - (Number(a.uvV) || 0));
+    });
+    var unvaxTot = Object.keys(unvaxByZone).reduce(function (s, k) { return s + (unvaxByZone[k] || 0); }, 0);
+    T(15, 17, fmt(unvaxTot));
+    T(15, 18, [fmt(unvaxTot) + ' unvaccinated at visit']);
     var uz = C.zoneTot.slice().sort(function (a, b) {
-      return ((C.unvax && C.unvax.byZone[b.key]) || 0) - ((C.unvax && C.unvax.byZone[a.key]) || 0);
+      return (unvaxByZone[b.key] || 0) - (unvaxByZone[a.key] || 0);
     });
     CH(15, 20, { cats: uz.map(function (g) { return g.key; }),
-      series: [{ vals: uz.map(function (g) { return (C.unvax && C.unvax.byZone[g.key]) || 0; }) }] });
+      series: [{ vals: uz.map(function (g) { return unvaxByZone[g.key] || 0; }) }] });
 
     /* Slide 16 — safety surveillance */
     T(16, 2, ['Safety surveillance and community feedback']);
