@@ -368,9 +368,9 @@
     var mixSchool = [], mixHouse = [], mixOther = [];
     placeZones.forEach(function (g) {
       var a = g.a, d = (a.pSchool || 0) + (a.pHouse || 0) + (a.pStreet || 0) + (a.pMarket || 0) + (a.pOther || 0) || 1;
-      mixSchool.push((a.pSchool || 0) / d);
-      mixHouse.push((a.pHouse || 0) / d);
-      mixOther.push(((a.pStreet || 0) + (a.pMarket || 0) + (a.pOther || 0)) / d);
+      mixSchool.push((a.pSchool || 0) / d * 100);
+      mixHouse.push((a.pHouse || 0) / d * 100);
+      mixOther.push(((a.pStreet || 0) + (a.pMarket || 0) + (a.pOther || 0)) / d * 100);
     });
     CH(9, 7, { cats: placeZones.map(function (g) { return g.key; }),
       series: [
@@ -513,11 +513,11 @@
     T(15, 17, unvaxTot != null ? fmt(unvaxTot) : '–');
     T(15, 18, [unvaxTot != null ? fmt(unvaxTot) + ' unvaccinated at visit'
       : 'No unvaccinated children recorded in the loaded remarks']);
-    if (C.unvax) {
-      var uz = C.zoneTot.slice().sort(function (a, b) { return (C.unvax.byZone[b.key] || 0) - (C.unvax.byZone[a.key] || 0); });
-      CH(15, 20, { cats: uz.map(function (g) { return g.key; }),
-        series: [{ vals: uz.map(function (g) { return C.unvax.byZone[g.key] || 0; }) }] });
-    }
+    var uz = C.zoneTot.slice().sort(function (a, b) {
+      return ((C.unvax && C.unvax.byZone[b.key]) || 0) - ((C.unvax && C.unvax.byZone[a.key]) || 0);
+    });
+    CH(15, 20, { cats: uz.map(function (g) { return g.key; }),
+      series: [{ vals: uz.map(function (g) { return (C.unvax && C.unvax.byZone[g.key]) || 0; }) }] });
 
     /* Slide 16 — safety surveillance */
     T(16, 2, ['Safety surveillance and community feedback']);
@@ -654,6 +654,7 @@
     var lines = override != null
       ? (Array.isArray(override) ? override : [override])
       : (txt.paras || []).map(function (p) { return p.runs.map(function (r) { return r.t; }).join(''); });
+    var defaultFont = (el.ph === 'title' || el.ph === 'ctrTitle') ? '+mj-lt' : null;
     lines.forEach(function (line, i) {
       var srcP = txt.paras[Math.min(i, txt.paras.length - 1)] || { align: 'l', runs: [{}] };
       var srcR = srcP.runs[0] || {};
@@ -663,17 +664,17 @@
       if (Array.isArray(line)) {
         line.forEach(function (run, ri) {
           var rSrc = (srcP.runs[Math.min(ri, srcP.runs.length - 1)] || srcR);
-          p.appendChild(makeRun(run, rSrc));
+          p.appendChild(makeRun(run, rSrc, defaultFont));
         });
       } else {
-        p.appendChild(makeRun(line, srcR));
+        p.appendChild(makeRun(line, srcR, defaultFont));
       }
       wrap.appendChild(p);
     });
     return wrap;
   }
 
-  function makeRun(text, style) {
+  function makeRun(text, style, defaultFont) {
     var s = document.createElement('span');
     s.textContent = String(text == null ? '' : text);
     s.style.fontSize = ((style.sz || 12) * 4 / 3) + 'px';
@@ -681,7 +682,7 @@
     s.style.fontStyle = style.i ? 'italic' : 'normal';
     if (style.u) s.style.textDecoration = 'underline';
     s.style.color = colorVal(style.color, '#1B2B34');
-    s.style.fontFamily = themeFontStack(style.font);
+    s.style.fontFamily = themeFontStack(style.font || defaultFont);
     return s;
   }
 
@@ -695,12 +696,20 @@
     t.cols.forEach(function (w) { var c = document.createElement('col'); c.style.width = w + 'px'; colg.appendChild(c); });
     table.appendChild(colg);
     var tb = document.createElement('tbody');
+    var totalH = t.rows.reduce(function (s, r) { return s + (r.h || 36); }, 0);
+    var headH = (t.rows[0] && t.rows[0].h) || 36;
+    var lastH = (t.rows.length > 1 ? t.rows[t.rows.length - 1].h : headH) || 36;
+    var midCount = Math.max(0, rows.length - 2);
+    var midH = midCount > 0 ? Math.max(18, (totalH - headH - (rows.length > 1 ? lastH : 0)) / midCount) : 0;
     rows.forEach(function (r, ri) {
       var tr = document.createElement('tr');
       var tplRow = t.rows[Math.min(ri, t.rows.length - 1)] || t.rows[0];
       var altRow = t.rows[Math.min(1, t.rows.length - 1)] || t.rows[0];
       var lastRow = t.rows[t.rows.length - 1];
-      var h = (ri === rows.length - 1 && t.rows.length > 2) ? lastRow.h : (tplRow.h || 36);
+      var h;
+      if (ri === 0) h = headH;
+      else if (ri === rows.length - 1 && rows.length > 1) h = lastH;
+      else h = midH || (tplRow.h || 36);
       tr.style.height = h + 'px';
       r.forEach(function (val, ci) {
         var td = document.createElement('td');
@@ -921,7 +930,9 @@
         stacked: chartModel.grouping === 'stacked',
         min: ax.min != null ? ax.min : 0,
         max: ax.max != null ? ax.max : undefined,
-        grid: { color: colorVal(valSt.gridColor, '#E1E8EA'), lineWidth: valSt.gridWidth ? pxPt(valSt.gridWidth, 0.75) : 1 },
+        grid: valSt.gridColor
+          ? { display: true, color: valSt.gridColor, lineWidth: valSt.gridWidth ? pxPt(valSt.gridWidth, 0.75) : 1 }
+          : { display: false },
         border: valSt.lineColor ? { display: true, color: valSt.lineColor, width: pxPt(valSt.lineWidth, 1) } : { display: false },
         ticks: {
           color: colorVal(valSt.color, '#1B2B34'),
@@ -1290,45 +1301,4 @@
       if (dx < 0) nextPresenter(); else prevPresenter();
     }
   }, { passive: true });
-})();
-
-/* Automatic mode: advances slides, loops, and re-reads the Google Sheet. */
-(function () {
-  'use strict';
-  var SLIDE_SECONDS = 12, DATA_SECONDS = 60;
-  var slideTimer = null, dataTimer = null, btn = null;
-  var open = window.openPresenter, close = window.closePresenter;
-
-  function advance() {
-    var m = (document.getElementById('slideCount').textContent || '').match(/(\d+)\D+(\d+)/);
-    if (m && m[1] === m[2]) open(); else window.nextPresenter();
-  }
-  function play(on) {
-    clearInterval(slideTimer);
-    slideTimer = on ? setInterval(advance, SLIDE_SECONDS * 1000) : null;
-    if (btn) btn.textContent = on ? '❚❚ Pause' : '▶ Auto play';
-  }
-  function refresh() {
-    if (typeof load === 'function') load(false);
-  }
-  window.openPresenter = function () {
-    if (!btn) {
-      var exit = document.getElementById('exitSlide');
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = exit.className;
-      btn.onclick = function () { play(!slideTimer); };
-      exit.parentNode.insertBefore(btn, exit);
-    }
-    open();
-    refresh();
-    clearInterval(dataTimer);
-    dataTimer = setInterval(refresh, DATA_SECONDS * 1000);
-    play(true);
-  };
-  window.closePresenter = function () {
-    play(false);
-    clearInterval(dataTimer);
-    close();
-  };
 })();
