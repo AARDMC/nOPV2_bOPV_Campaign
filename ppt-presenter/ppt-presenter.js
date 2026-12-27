@@ -150,19 +150,23 @@
     var inScope = new Set(scopeUnits().map(function (u) { return u.sn; }));
     remarks.forEach(function (rm) {
       if (!Array.isArray(rm) || rm.length < 3 || !inScope.has(rm[1])) return;
+      if (typeof inDays === 'function' && !inDays(rm[0])) return;
+      if (M && M.days && !M.days[rm[0]]) return;
       var txt = String(rm[2] || '');
-      if (!/unvaccinated|not\s+vaccinated|missed/i.test(txt)) return;
-      var m = txt.match(/\b(\d{1,4})\b/);
+      if (!/un\s*-?\s*vaccinat|not\s+vaccinat|missed/i.test(txt)) return;
+      var cleaned = txt.replace(/,/g, '');
+      var m = cleaned.match(/(\d+(?:\.\d+)?)/);
       if (!m) return;
-      var n = parseInt(m[1], 10);
-      if (!n || n > 10000) return;
+      var n = Math.round(parseFloat(m[1]));
+      if (!isFinite(n) || n < 0 || n > 100000) return;
       var u = M.bySnU && M.bySnU[rm[1]];
-      var z = u ? (keyFn ? keyFn({ u: u }) : u.zone) : '';
+      if (!u) return;
+      var z = keyFn ? keyFn({ u: u }) : (u.zone || '');
       total += n;
       if (z) byZone[z] = (byZone[z] || 0) + n;
-      all.push({ zone: z, woreda: u && u.woreda, n: n, text: txt });
+      all.push({ zone: z, woreda: u.woreda, n: n, text: txt });
     });
-    return total > 0 ? { total: total, byZone: byZone, all: all } : null;
+    return all.length ? { total: total, byZone: byZone, all: all } : { total: 0, byZone: byZone, all: all };
   }
 
   function aefiFromRemarks() {
