@@ -916,8 +916,11 @@
       var topPad = isHoriz ? 0 : (hasLabels ? Math.ceil(lblPx * maxLines + 10) : 0);
       var rightPad = isHoriz ? (hasLabels ? Math.min(110, Math.ceil(maxChars * lblPx * 0.62 + 16)) : 8) : 0;
       common.layout = { padding: { top: topPad, right: rightPad, bottom: 0, left: 0 } };
+      var isStacked = chartModel.grouping === 'stacked' || chartModel.grouping === 'percentStacked';
+      var isPercentStacked = chartModel.grouping === 'percentStacked';
+      var allZero = datasets.every(function (ds) { return (ds.data || []).every(function (v) { return !Number(v); }); });
       var catScale = {
-        stacked: chartModel.grouping === 'stacked',
+        stacked: isStacked,
         grid: { display: false },
         border: catSt.lineColor ? { display: true, color: catSt.lineColor, width: pxPt(catSt.lineWidth, 1) } : { display: false },
         ticks: {
@@ -927,9 +930,10 @@
         }
       };
       var valScale = {
-        stacked: chartModel.grouping === 'stacked',
+        stacked: isStacked,
         min: ax.min != null ? ax.min : 0,
-        max: ax.max != null ? ax.max : undefined,
+        max: ax.max != null ? ax.max : (isPercentStacked ? 100 : (allZero ? Math.max(1, ax.min || 0) + 5 : undefined)),
+        suggestedMax: (ax.max == null && !isPercentStacked && allZero) ? 5 : undefined,
         grid: valSt.gridColor
           ? { display: true, color: valSt.gridColor, lineWidth: valSt.gridWidth ? pxPt(valSt.gridWidth, 0.75) : 1 }
           : { display: false },
